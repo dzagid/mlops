@@ -42,9 +42,7 @@ def lin_reg(X):
     raise NotImplementedError("lin_reg ещё не обучена")
 
 
-# ---------------------------------------------------------------------------
 # Загрузка champion-модели
-# ---------------------------------------------------------------------------
 
 CHAMPION_TAG = os.getenv("CHAMPION_TAG", "champion")
 MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI")
@@ -141,9 +139,7 @@ def mlflow_champion():
         )
     return predictor
 
-# ---------------------------------------------------------------------------
 # Публичный API
-# ---------------------------------------------------------------------------
 
 MODELS = {
     "baseline_const": baseline_const,

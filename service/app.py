@@ -82,7 +82,7 @@ app.config["model_name"] = MODEL_NAME
 app.config["predictor"] = None
 
 
-# ----------------------------- Работа с SQLite -----------------------------
+# Работа с SQLite
 def get_db_connection() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
@@ -184,7 +184,7 @@ def get_dashboard_data(limit: int = 100) -> tuple[list[dict], dict]:
 init_db()
 
 
-# ----------------------------- Маршруты API -----------------------------
+# Маршруты API
 @app.route("/")
 def index():
     return render_template("index.html")
@@ -204,7 +204,7 @@ def process_numbers():
         floors_count = int(data["total_floors"])
         rooms_1 = int(data["rooms"]) == 1
         rooms_2 = int(data["rooms"]) == 2
-        rooms_3 = int(data["rooms"]) == 3
+        rooms_3 = int(data["rooms"]) >= 3
         first_floor = int(data["floor"]) == 1
         last_floor = int(data["floor"]) == floors_count
     except (ValueError, KeyError, TypeError) as exc:
