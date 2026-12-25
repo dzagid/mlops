@@ -1,6 +1,6 @@
 import argparse
-from datetime import datetime
-import json
+import math
+from time import perf_counter
 import os
 import sqlite3
 from logging.config import dictConfig
@@ -76,163 +76,91 @@ for _key in ("OLLAMA_URL", "OLLAMA_EMBED_MODEL", "OLLAMA_LLM_MODEL", "LISTINGS_D
         os.environ[_key] = config[_key]
 
 MODEL_NAME = config.get("MODEL_NAME", "baseline_const")
-DB_PATH = "service/predictions.db"
+if __package__:
+    from . import monitoring
+else:
+    import monitoring
+
+DB_PATH = os.getenv("PREDICTIONS_DB", "service/predictions.db")
 
 app.config["model_name"] = MODEL_NAME
 app.config["predictor"] = None
 
 
-# Работа с SQLite
-def get_db_connection() -> sqlite3.Connection:
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
 def init_db():
-    """Создает таблицу логов предсказаний в SQLite, если её еще нет."""
-    with get_db_connection() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS prediction_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                model TEXT NOT NULL,
-                status TEXT NOT NULL,
-                raw_input TEXT NOT NULL,
-                features TEXT,
-                prediction INTEGER,
-                error TEXT
-            )
-            """
-        )
-        conn.commit()
+    monitoring.init_db(DB_PATH)
 
 
-def log_prediction(
-    raw_input: dict,
-    features: dict | None,
-    output_price: int | None,
-    status: str,
-    error: str | None = None,
-):
-    """Записывает вход и выход модели в SQLite."""
-    with get_db_connection() as conn:
-        conn.execute(
-            """
-            INSERT INTO prediction_logs (timestamp, model, status, raw_input, features, prediction, error)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                app.config.get("model_name", MODEL_NAME),
-                status,
-                json.dumps(raw_input, ensure_ascii=False),
-                json.dumps(features, ensure_ascii=False) if features else None,
-                output_price,
-                error,
-            ),
-        )
-        conn.commit()
-
-
-def get_dashboard_data(limit: int = 100) -> tuple[list[dict], dict]:
-    """Возвращает последние записи и агрегированную статистику из SQLite."""
-    with get_db_connection() as conn:
-        stats_row = conn.execute(
-            """
-            SELECT
-                COUNT(*) AS total,
-                SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS ok_count,
-                AVG(CASE WHEN status = 'success' THEN prediction END) AS avg_price
-            FROM prediction_logs
-            """
-        ).fetchone()
-
-        rows = conn.execute(
-            """
-            SELECT id, timestamp, model, status, raw_input, features, prediction, error
-            FROM prediction_logs
-            ORDER BY id DESC
-            LIMIT ?
-            """,
-            (limit,),
-        ).fetchall()
-
-    records = []
-    for r in rows:
-        records.append({
-            "id": r["id"],
-            "timestamp": r["timestamp"],
-            "model": r["model"],
-            "status": r["status"],
-            "raw_input": json.loads(r["raw_input"]) if r["raw_input"] else {},
-            "features": json.loads(r["features"]) if r["features"] else None,
-            "prediction": r["prediction"],
-            "error": r["error"],
-        })
-
-    stats = {
-        "total": stats_row["total"] or 0,
-        "ok_count": stats_row["ok_count"] or 0,
-        "avg_price": stats_row["avg_price"] or 0,
-    }
-    return records, stats
+def get_dashboard_data(limit=100, **filters):
+    return monitoring.dashboard_data(DB_PATH, limit=limit, **filters)
 
 
 init_db()
 
 
-# Маршруты API
 @app.route("/")
 def index():
     return render_template("index.html")
 
 
+def parse_features(data):
+    try:
+        if any(isinstance(v, bool) for v in data.values()):
+            raise ValueError
+        area = float(data["area"])
+        rooms, floors, floor = (int(str(data[k])) for k in ("rooms", "total_floors", "floor"))
+    except (ValueError, KeyError, TypeError, OverflowError):
+        raise ValueError("Укажите площадь, число комнат, этаж и этажность дома.") from None
+    if not math.isfinite(area) or area <= 0:
+        raise ValueError("Площадь должна быть положительным числом.")
+    if rooms < 0:
+        raise ValueError("Число комнат не может быть отрицательным.")
+    if not 1 <= floor <= floors:
+        raise ValueError("Этаж должен быть от 1 до числа этажей в доме.")
+    return {
+        "total_meters": area, "floors_count": floors,
+        "rooms_1": rooms == 1, "rooms_2": rooms == 2, "rooms_3": rooms >= 3,
+        "first_floor": floor == 1, "last_floor": floor == floors,
+    }
+
+
 @app.route("/api/numbers", methods=["POST"])
 @auth.login_required
 def process_numbers():
-    if app.config["predictor"] is None:
-        app.config["predictor"] = prediction_models.get_predictor(app.config["model_name"])
-
-    data = request.get_json()
-    app.logger.info(f"Request data: {data}")
-
+    start = perf_counter()
+    payload = request.get_json(silent=True)
+    fields = ("area", "rooms", "floor", "total_floors")
+    data = {k: payload[k] for k in fields if k in payload} if isinstance(payload, dict) else {}
+    features = price = error = None
+    code = 200
+    model = app.config["model_name"]
     try:
-        total_meters = float(data["area"])
-        floors_count = int(data["total_floors"])
-        rooms_1 = int(data["rooms"]) == 1
-        rooms_2 = int(data["rooms"]) == 2
-        rooms_3 = int(data["rooms"]) >= 3
-        first_floor = int(data["floor"]) == 1
-        last_floor = int(data["floor"]) == floors_count
-    except (ValueError, KeyError, TypeError) as exc:
-        log_prediction(raw_input=data or {}, features=None, output_price=None, status="error", error=str(exc))
-        return {"status": "error", "data": "Ошибка парсинга данных"}
+        features = parse_features(data)
+    except ValueError as exc:
+        error, code = str(exc), 400
+    else:
+        try:
+            if app.config["predictor"] is None:
+                app.config["predictor"] = prediction_models.get_predictor(model)
+            row = [features[name] for name in prediction_models.FEATURES]
+            result = int(app.config["predictor"]([row])[0])
+            if not 0 < result < 2**63:
+                raise ValueError("Цена вне допустимого диапазона")
+            price = result
+        except NotImplementedError:
+            error, code = "Модель не реализована.", 501
+        except Exception:
+            app.logger.exception("Ошибка прогноза")
+            error, code = "Не удалось получить прогноз модели.", 500
 
-    features = {
-        "total_meters": total_meters,
-        "floors_count": floors_count,
-        "rooms_1": rooms_1,
-        "rooms_2": rooms_2,
-        "rooms_3": rooms_3,
-        "first_floor": first_floor,
-        "last_floor": last_floor,
-    }
-    row = [features[name] for name in prediction_models.FEATURES]
-
+    duration = (perf_counter() - start) * 1000
+    version = getattr(app.config["predictor"], "version", None)
     try:
-        price = app.config["predictor"]([row])[0]
-        price = int(price)
-    except NotImplementedError as exc:
-        app.logger.error(f"Model error: {exc}")
-        log_prediction(raw_input=data, features=features, output_price=None, status="error", error=str(exc))
-        return {"status": "error", "data": str(exc)}, 501
-
-    app.logger.info(f"Prediction: {price} | Features: {features}")
-    log_prediction(raw_input=data, features=features, output_price=price, status="success")
-
+        monitoring.record(DB_PATH, model, version, data, features, price, error, code, duration)
+    except sqlite3.Error:
+        app.logger.exception("Не удалось записать запрос в SQLite")
+    if error:
+        return {"status": "error", "data": error}, code
     return {"status": "success", "data": price}
 
 
@@ -263,13 +191,11 @@ def chat():
 
 @app.route("/dashboard")
 def dashboard():
-    records, stats = get_dashboard_data(limit=100)
+    filters = {name: request.args.get(name, "") for name in ("model", "status", "period")}
+    records, stats = get_dashboard_data(limit=20, page=request.args.get("page", 1, type=int), **filters)
     return render_template(
-        "dash.html",
-        records=records,
-        stats=stats,
-        db_path=DB_PATH,
-        active_model=app.config.get("model_name", MODEL_NAME),
+        "dash.html", records=records, stats=stats, filters=filters,
+        active_model=app.config["model_name"], version=getattr(app.config["predictor"], "version", None),
     )
 
 
