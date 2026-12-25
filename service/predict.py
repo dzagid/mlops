@@ -69,7 +69,7 @@ def _load_champion_from_mlflow():
     # 1. Сначала проверяем алиас (например, models:/LinReg@champion)
     try:
         mv = client.get_model_version_by_alias(MLFLOW_MODEL_NAME, CHAMPION_TAG)
-        model_uri = f"models:/{MLFLOW_MODEL_NAME}@{CHAMPION_TAG}"
+        model_uri = f"models:/{MLFLOW_MODEL_NAME}/{mv.version}"
         logger.info("Найдена модель %s по алиасу @%s (v%s)", MLFLOW_MODEL_NAME, CHAMPION_TAG, mv.version)
     except MlflowException:
         pass
@@ -115,7 +115,9 @@ def _load_champion_from_mlflow():
 
         return loaded.predict(df)
 
+    predictor.version = model_uri.rsplit("/", 1)[-1]
     return predictor
+
 
 def _load_champion_from_file():
     """Fallback: ищет локальный .pkl champion-модели."""
