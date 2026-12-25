@@ -233,3 +233,19 @@ def test_rag_engine_reports_index_not_built(tmp_path, monkeypatch):
         engine.ask("квартира")
 
     assert "extract_descriptions.py" in str(excinfo.value)
+
+
+@pytest.mark.parametrize("rooms,expected", [(0, False), (3, True), (4, True), (5, True)])
+def test_rooms_match_training(client, monkeypatch, rooms, expected):
+    def predict(rows):
+        flags = dict(zip(prediction_models.FEATURES, rows[0], strict=True))
+        assert flags["rooms_3"] == expected
+        return [15_000_000]
+
+    monkeypatch.setitem(flask_app.app.config, "predictor", predict)
+    response = client.post(
+        "/api/numbers",
+        json={"area": 70, "total_floors": 12, "rooms": rooms, "floor": 5},
+        headers={"Authorization": "Bearer test-ci-token"},
+    )
+    assert response.get_json()["status"] == "success"
