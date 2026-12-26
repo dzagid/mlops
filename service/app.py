@@ -169,7 +169,12 @@ def process_numbers():
 def chat():
     """RAG-чат: подбор квартир по описанию объявлений (Ollama + Haystack)."""
     data = request.get_json(silent=True) or {}
-    question = str(data.get("question") or data.get("message") or "").strip()
+    if not isinstance(data, dict):
+        return {"status": "error", "data": "Ожидается объект JSON."}, 400
+    question = data.get("question") or data.get("message") or ""
+    if not isinstance(question, str) or len(question) > 1000:
+        return {"status": "error", "data": "Вопрос должен быть строкой до 1000 символов."}, 400
+    question = question.strip()
 
     if not question:
         return {"status": "error", "data": "Пустой вопрос"}, 400
