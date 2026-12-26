@@ -23,6 +23,7 @@ import sys
 from datetime import datetime
 
 import pandas as pd
+from dotenv import load_dotenv
 
 from service import vector_store
 
@@ -302,10 +303,13 @@ def main(
 
 
 if __name__ == "__main__":
+    load_dotenv(".env")
+    load_dotenv(".env.example")
     parser = argparse.ArgumentParser(description="Извлечение описаний объявлений в SQLite и векторный индекс")
     parser.add_argument("--data-dir", default="data", help="Папка с Excel-выгрузками")
     parser.add_argument(
-        "--db", default=DEFAULT_DB_PATH, help="Путь к SQLite-базе с описаниями и эмбеддингами"
+        "--db", default=os.getenv("LISTINGS_DB_PATH", DEFAULT_DB_PATH),
+        help="Путь к SQLite-базе с описаниями и эмбеддингами"
     )
     parser.add_argument(
         "--embed-model",

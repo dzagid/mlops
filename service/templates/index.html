@@ -1,148 +1,105 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Форма ввода чисел</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 20px;
-        }
-        
-        .form-container {
-            max-width: 400px;
-            margin: 0 auto;
-        }
-        
-        input[type="number"] {
-            width: 100%;
-            padding: 10px;
-            margin-bottom: 15px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-        }
-        
-        button {
-            width: 100%;
-            padding: 10px;
-            background-color: #007bff;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            margin-top: 10px;
-            margin-bottom: 10px;
-        }
-        
-        button:hover {
-            background-color: #0056b3;
-        }
-
-        .chat-container {
-            max-width: 700px;
-            margin: 30px auto 0;
-        }
-
-        .chat-container textarea {
-            width: 100%;
-            min-height: 70px;
-            padding: 10px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            font-family: inherit;
-            resize: vertical;
-        }
-
-        .chat-hint {
-            color: #666;
-            font-size: 13px;
-            margin-top: 6px;
-        }
-
-        .chat-answer {
-            white-space: pre-wrap;
-            background: #f5f7fa;
-            border-left: 4px solid #007bff;
-            border-radius: 4px;
-            padding: 12px;
-            margin-top: 15px;
-            display: none;
-        }
-
-        .chat-answer.visible {
-            display: block;
-        }
-
-        .listing-card {
-            border: 1px solid #e0e0e0;
-            border-radius: 6px;
-            padding: 12px;
-            margin-top: 10px;
-            background: #fff;
-        }
-
-        .listing-card h4 {
-            margin: 0 0 6px;
-            font-size: 15px;
-        }
-
-        .listing-card .listing-meta {
-            color: #333;
-            font-size: 14px;
-            margin-bottom: 6px;
-        }
-
-        .listing-card .listing-desc {
-            color: #555;
-            font-size: 13px;
-            max-height: 80px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .listing-card a {
-            font-size: 13px;
-            color: #007bff;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Оценка и подбор квартир</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f3f6f9;color:#142c44;font:15px/1.5 "Segoe UI",sans-serif}
+    header{background:#10263e;color:white}
+    nav,main{max-width:1180px;margin:auto;padding:0 24px}
+    nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    nav{padding-block:16px}
+    nav a{color:white}
+    a{color:#096656;text-decoration:none}
+    a:hover{text-decoration:underline}
+    h1{font-size:clamp(23px,3vw,32px);letter-spacing:-.03em}
+    h2{margin:0;font-size:21px}
+    h4{margin:0;font-size:16px}
+    .columns{display:grid;grid-template-columns: minmax(310px, 2fr) 3fr;gap:20px;align-items:start}
+    section{background:white;border:1px solid #dce5ed;border-radius:14px;padding:22px}
+    label,small,.hint,#chatStatus,.listing-desc{font-size:13px;color:#51677a}
+    label{display:block;font-weight:600}
+    input,textarea,button{font:inherit;border:1px solid #c8d6df;border-radius:8px;padding:11px;width:100%}
+    input,textarea{margin-top:5px;color:#142c44;background:#fcfdff;font-weight:400;font-size:15px}
+    textarea{resize:vertical;min-height:90px}
+    :focus-visible{outline:2px solid #188c78;outline-offset:2px}
+    form{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+    button{background:#10695e;color:white;font-weight:600;cursor:pointer;border:none}
+    button:hover{background:#09544c}
+    button:disabled{opacity:.6;cursor:progress}
+    form button{grid-column:1/-1}
+    .example{width:auto;background:#edf6f5;color:#10695e;font-size:13px;padding:7px 10px;margin:6px 4px 12px 0}
+    .example:hover{background:#d7eeeb}
+    .token{display:flex;align-items:center;gap:10px}
+    .token input{width:160px;margin:0}
+    #response{font-weight:600;margin-top:12px}
+    #chatAnswer{display:none;white-space:pre-wrap;background:#edf6f5;border-left:3px solid #13806f;padding:14px;margin-top:12px}
+    #chatAnswer.visible{display:block}
+    #chatStatus{margin-top:12px}
+    .listing-card{padding:16px 0;border-top:1px solid #dce5ed;margin-top:14px}
+    .listing-meta{margin:6px 0;font-weight:600}
+    .listing-desc{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+    summary{cursor:pointer;color:#166958}
+    details{margin:8px 0}
+    @media(max-width:780px){.columns{grid-template-columns:1fr}nav,main{padding:0 12px}nav{padding-block:14px}section{padding:16px}.row{margin-bottom:16px}h1{margin-bottom:0}}
+  </style>
 </head>
 <body>
-    <div class="form-container">
-        <h2>Введите параметры квартиры</h2>
-        <form id="numberForm">
-            <input type="number" id="num1" placeholder="Площадь квартиры, м2" required>
-            <input type="number" id="num2" placeholder="Количество комнат" required>
-            <input type="number" id="num3" placeholder="Этажей в доме" required>
-            <input type="number" id="num4" placeholder="Этаж квартиры" required>
-            <input id="token" placeholder="Секретный токен" required>
-            <button type="button" onclick="submitForm()">Отправить</button>
-        </form>
-        <div id="response"></div>
-        <div><a href="dashboard"> Мониторинг прогнозов </a></div>
-    </div>
-
-    <div class="chat-container">
-        <h2>Подбор квартиры по описанию (ИИ)</h2>
-        <p class="chat-hint">
-            Опишите, какую квартиру ищете, например: «трёхкомнатная с ремонтом рядом с метро
-            до 25 млн». Поиск идёт по описаниям объявлений с помощью Ollama и Haystack RAG.
-            Токен берётся из поля выше.
-        </p>
-        <textarea id="chatQuestion" placeholder="Опишите желаемую квартиру..."></textarea>
-        <button type="button" id="chatButton" onclick="askAssistant()">Спросить ИИ</button>
-        <div id="chatStatus" class="chat-hint"></div>
-        <div id="chatAnswer" class="chat-answer"></div>
-        <div id="chatDocuments"></div>
-    </div>
+<header><nav><strong>Оценка квартир</strong><a href="/dashboard">Мониторинг прогнозов →</a></nav></header>
+<main>
+  <div class="row"><h1>Оценка и подбор квартир</h1>
+    <label class="token">Токен сервиса<input id="token" type="password" placeholder="Для обеих форм" autocomplete="off"></label>
+  </div>
+  <div class="columns">
+    <section>
+      <h2>Оценить стоимость</h2>
+      <p class="hint">Модель рассчитывает ориентировочную цену по четырём параметрам. Для студии указываем 0 комнат.</p>
+      <form id="numberForm" onsubmit="event.preventDefault(); submitForm()">
+        <label>Площадь, м²<input type="number" id="num1" placeholder="52" min="0.01" step="any" required></label>
+        <label>Комнат<input type="number" id="num2" placeholder="2" min="0" required></label>
+        <label>Этажей в доме<input type="number" id="num3" placeholder="12" min="1" required></label>
+        <label>Этаж квартиры<input type="number" id="num4" placeholder="5" min="1" required></label>
+        <button type="submit">Рассчитать цену</button>
+      </form>
+      <div id="response" role="status"></div>
+    </section>
+    <section>
+      <h2>Подобрать квартиру по описанию</h2>
+      <p class="hint">Ищем по локальной выгрузке Домклик. В карточках указаны цены из объявлений. Актуальность предложения проверяем по ссылке.</p>
+      <label>Что важно при выборе?
+        <textarea id="chatQuestion" maxlength="1000" placeholder="Двухкомнатная квартира рядом с метро до 18 млн"></textarea>
+      </label>
+      <button class="example" type="button">Двухкомнатная до 18 млн</button>
+      <button class="example" type="button">Студия до 15 млн</button>
+      <button type="button" id="chatButton" onclick="askAssistant()">Спросить ИИ</button>
+      <div id="chatStatus" role="status"></div>
+      <div id="chatAnswer" aria-live="polite"></div>
+      <div id="chatDocuments"></div>
+    </section>
+  </div>
+</main>
 
     <script>
+        document.querySelectorAll('.example').forEach(button => {
+            button.addEventListener('click', () => {
+                const editor = document.getElementById('chatQuestion');
+                editor.value = button.textContent;
+                editor.focus();
+            });
+        });
+
         function submitForm() {
             const num1 = document.getElementById('num1').value;
             const num2 = document.getElementById('num2').value;
             const num3 = document.getElementById('num3').value;
             const num4 = document.getElementById('num4').value;
-            const token = document.getElementById('token').value;
+            const token = document.getElementById('token').value.trim();
+            if (!token) {
+                document.getElementById('response').innerText = 'Укажите токен сервиса.';
+                return;
+            }
 
             const data = {
                 area: num1,
@@ -159,21 +116,21 @@
                 },
                 body: JSON.stringify(data)
             })
-            .then(response => response.json())
+            .then(response => response.status === 401
+                ? {status: 'error', data: 'Проверьте токен сервиса.'}
+                : response.json())
             .then(data => {
                 if(data['status'] == 'success'){
                     const price = parseInt(data['data']);
                     if(price > 0){
-                        const price_millions = parseInt(price / 1000_000);
-                        const price_thousands = parseInt((price % 1000_000) / 1000);
-                        document.getElementById('response').innerText = 'Примерная цена: ' + price_millions + ' млн ' + price_thousands + ' тыc руб.';
+                        document.getElementById('response').innerText = 'Примерная цена: ' + priceFormatter.format(price) + ' ₽';
                     } else {
                         document.getElementById('response').innerText = 'Предсказана отрицательная цена.'
                     }
                } else {
                     document.getElementById('response').innerText = data.data || 'Ошибка при обработке данных на сервере';
                 }
-                
+
             })
             .catch(error => {
                 console.error('Ошибка:', error);
@@ -194,27 +151,27 @@
         function renderListings(documents) {
             const container = document.getElementById('chatDocuments');
             container.innerHTML = '';
-            (documents || []).forEach(doc => {
+            (documents || []).forEach((doc, index) => {
                 const card = document.createElement('div');
                 card.className = 'listing-card';
 
                 const meta = [
-                    doc.rooms !== null && doc.rooms !== undefined ? `${doc.rooms} комн.` : null,
+                    doc.rooms === 0 ? 'Студия' : doc.rooms != null ? `${doc.rooms} комн.` : null,
                     doc.area ? `${doc.area} м²` : null,
                     doc.floor ? `этаж ${doc.floor}/${doc.total_floors || '?'}` : null,
                     doc.metro ? `м. ${doc.metro}` : null,
                 ].filter(Boolean).join(' · ');
 
                 const price = doc.price ? `${priceFormatter.format(doc.price)} ₽` : 'цена не указана';
-                const description = (doc.description || '').slice(0, 240);
-                const link = doc.url
+                const description = (doc.description || '').trim();
+                const link = /^https:\/\/(?:[a-z0-9-]+\.)*domclick\.ru\//i.test(doc.url || '')
                     ? `<a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener">Открыть объявление</a>`
                     : '';
 
                 card.innerHTML = `
-                    <h4>${escapeHtml(doc.address || 'Адрес не указан')}</h4>
+                    <h4>[${index + 1}] ${escapeHtml(doc.address || 'Адрес не указан')}</h4>
                     <div class="listing-meta">${escapeHtml(meta)}<br>${escapeHtml(price)}</div>
-                    <div class="listing-desc">${escapeHtml(description)}${description.length === 240 ? '…' : ''}</div>
+                    <details><summary>Описание объявления</summary><div class="listing-desc">${escapeHtml(description)}</div></details>
                     <div>${link}</div>
                 `;
                 container.appendChild(card);
@@ -222,6 +179,7 @@
         }
 
         async function askAssistant() {
+            if (document.getElementById('chatButton').disabled) return;
             const question = document.getElementById('chatQuestion').value.trim();
             const token = document.getElementById('token').value.trim();
             const status = document.getElementById('chatStatus');
@@ -233,7 +191,7 @@
                 return;
             }
             if (!token) {
-                status.innerText = 'Укажите секретный токен в поле выше.';
+                status.innerText = 'Укажите токен сервиса.';
                 return;
             }
 
@@ -252,6 +210,10 @@
                     },
                     body: JSON.stringify({ question })
                 });
+                if (response.status === 401) {
+                    status.innerText = 'Проверьте токен сервиса.';
+                    return;
+                }
                 const payload = await response.json();
 
                 if (!response.ok || payload.status !== 'success') {
@@ -259,7 +221,12 @@
                     return;
                 }
 
-                status.innerText = '';
+                const filters = payload.data.filters || {};
+                status.innerText = [
+                    'Источников: ' + payload.data.documents.length,
+                    filters.rooms === 0 ? 'Студия' : filters.rooms ? 'Комнат: ' + filters.rooms : '',
+                    filters.max_price != null ? 'До ' + priceFormatter.format(filters.max_price) + ' ₽' : ''
+                ].filter(Boolean).join(' · ');
                 answerBox.innerText = payload.data.answer || 'Ответ не получен.';
                 answerBox.classList.add('visible');
                 renderListings(payload.data.documents);

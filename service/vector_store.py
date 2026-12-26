@@ -136,6 +136,8 @@ def index_documents(
 
     _ensure_state_table(conn)
     doc_ids = {doc_id for doc_id, _ in docs}
+    if model.split(":")[0] == "nomic-embed-text":
+        docs = [(key, "search_document: " + text) for key, text in docs]
     hashes = {doc_id: _content_hash(text) for doc_id, text in docs}
 
     meta = _read_meta(conn)
@@ -212,7 +214,10 @@ def index_documents(
     return result
 
 
-def search(conn: sqlite3.Connection, query_vector: Sequence[float], top_k: int = DEFAULT_TOP_K) -> list[dict]:
+def search(
+    conn: sqlite3.Connection, query_vector: Sequence[float], top_k: int = DEFAULT_TOP_K,
+    *, rooms: int | None = None, max_price: int | None = None,
+) -> list[dict]:
     """Ищет top_k ближайших объявлений KNN-запросом в sqlite-vec."""
     if not _table_exists(conn, EMBEDDINGS_TABLE):
         raise VectorStoreError(
@@ -226,6 +231,21 @@ def search(conn: sqlite3.Connection, query_vector: Sequence[float], top_k: int =
             f"Размерность запроса ({len(query_vector)}) не совпадает с индексом ({expected_dim}). "
             "Проверьте OLLAMA_EMBED_MODEL и пересоберите индекс: python extract_descriptions.py"
         )
+
+    if rooms is not None or max_price is not None:
+        # Сначала ограничиваем выборку, затем ранжируем все подходящие объявления.
+        rows = conn.execute(
+            f"""
+            SELECT d.*, vec_distance_cosine(v.embedding, ?) AS distance
+            FROM {EMBEDDINGS_TABLE} AS v
+            JOIN listing_descriptions AS d ON d.id = v.listing_id
+            WHERE (? IS NULL OR d.rooms = ?) AND (? IS NULL OR d.price <= ?)
+            ORDER BY distance, d.id
+            LIMIT ?
+            """,
+            (sqlite_vec.serialize_float32(list(query_vector)), rooms, rooms, max_price, max_price, top_k),
+        ).fetchall()
+        return [dict(row) for row in rows]
 
     rows = conn.execute(
         f"""
